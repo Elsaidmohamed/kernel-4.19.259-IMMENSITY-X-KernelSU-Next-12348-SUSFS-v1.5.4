@@ -1,0 +1,9 @@
+KernelSU-Next version: 12348
+KernelSU-Next commit: 7d55f5407dce9538b15b83e1055793fb3f0d7f20
+SUSFS: v1.5.4
+Compiler: clang/LLD 14.0.6
+Image SHA256: 6102a62e2d5ecfa56d6c3575a173c1d0ec75e940d82bc1657899015c0bcbfddd
+Final AnyKernel3 ZIP SHA256: 5cb53a956d49024c3807d5db65048af0db77b9c15bed5fcdcd743835cc78e83e
+Base tree: Elsaidmohamed/kernel-4.19.259-IMMENSITY-X
+Base source commit: 09f811270e07d2e25cbbbb777143c3d828d4e012
+Boot test: not performed on physical Apollo

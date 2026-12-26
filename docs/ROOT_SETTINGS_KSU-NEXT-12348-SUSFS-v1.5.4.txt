@@ -1,0 +1,54 @@
+KernelSU-Next 12348 + SUSFS v1.5.4 + OverlayFS
+===============================================
+
+Source:
+- KernelSU-Next commit: 7d55f5407dce9538b15b83e1055793fb3f0d7f20
+- KernelSU-Next version reported by build: 12348
+- SUSFS version: v1.5.4
+- Kernel tree: Linux 4.19.259, Xiaomi Mi 10T Apollo / SM8250
+- Compiler: clang-14 / ld.lld-14, version 14.0.6
+
+Required base options:
+CONFIG_KSU=y
+CONFIG_KSU_SUSFS=y
+CONFIG_OVERLAY_FS=y
+
+Enabled SUSFS options in this build:
+CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT=y
+CONFIG_KSU_SUSFS_SUS_PATH=y
+CONFIG_KSU_SUSFS_SUS_MOUNT=y
+CONFIG_KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT=y
+CONFIG_KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT=y
+CONFIG_KSU_SUSFS_SUS_KSTAT=y
+CONFIG_KSU_SUSFS_SUS_OVERLAYFS=y
+CONFIG_KSU_SUSFS_TRY_UMOUNT=y
+CONFIG_KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT=y
+CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+CONFIG_KSU_SUSFS_ENABLE_LOG=y
+CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
+CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
+CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+
+OverlayFS options:
+CONFIG_OVERLAY_FS=y
+CONFIG_OVERLAY_FS_REDIRECT_ALWAYS_FOLLOW=y
+# CONFIG_OVERLAY_FS_INDEX is not set
+# CONFIG_OVERLAY_FS_METACOPY is not set
+# CONFIG_OVERLAY_FS_REDIRECT_DIR is not set
+# CONFIG_OVERLAY_FS_XINO_AUTO is not set
+
+KernelSU options intentionally not enabled:
+# CONFIG_KSU_DEBUG is not set
+# CONFIG_KSU_ALLOWLIST_WORKAROUND is not set
+# CONFIG_KSU_SUSFS_SUS_SU is not set
+
+Incremental build:
+1. Keep the same source tree and the existing out/ directory.
+2. Use clang-14 and ld.lld-14.
+3. Run:
+   make -j6 O=out ARCH=arm64 CC=clang-14 HOSTCC=clang-14 HOSTCXX=clang++-14 LD=ld.lld-14 LLVM=-14 Image
+4. Output:
+   out/arch/arm64/boot/Image
+
+The AnyKernel3 package in release/ changes only kernels/miui/Image from the original user-tree Release template.
+The package was not tested for boot on a physical Apollo device.

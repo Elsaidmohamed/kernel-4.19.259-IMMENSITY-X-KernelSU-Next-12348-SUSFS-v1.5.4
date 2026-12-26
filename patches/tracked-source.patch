@@ -1,0 +1,236 @@
+diff --git a/arch/arm64/kernel/module-plts.c b/arch/arm64/kernel/module-plts.c
+index f0690c2ca3e0..efbeabff96e7 100644
+--- a/arch/arm64/kernel/module-plts.c
++++ b/arch/arm64/kernel/module-plts.c
+@@ -10,6 +10,7 @@
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/sort.h>
++#include <asm/insn.h>
+ 
+ static bool in_init(const struct module *mod, void *loc)
+ {
+diff --git a/drivers/Kconfig b/drivers/Kconfig
+index 643b35536933..0683377cf69d 100644
+--- a/drivers/Kconfig
++++ b/drivers/Kconfig
+@@ -237,4 +237,6 @@ source "drivers/energy_model/Kconfig"
+ 
+ source "drivers/mihw/Kconfig"
+ 
++source "drivers/kernelsu/Kconfig"
++
+ endmenu
+diff --git a/drivers/Makefile b/drivers/Makefile
+index af3f9f9ac61b..1c44b3c673d6 100644
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -195,3 +195,6 @@ obj-$(CONFIG_GNSS)		+= gnss/
+ obj-$(CONFIG_SENSORS_SSC)	+= sensors/
+ 
+ obj-$(CONFIG_MIHW)		+= mihw/
++
++# SukiSU Nova v3.0.0
++obj-$(CONFIG_KSU)		+= kernelsu/
+diff --git a/drivers/mmc/core/card.h b/drivers/mmc/core/card.h
+index eef301452406..77f78963c9f4 100644
+--- a/drivers/mmc/core/card.h
++++ b/drivers/mmc/core/card.h
+@@ -39,6 +39,7 @@
+ #define mmc_card_set_removed(c) ((c)->state |= MMC_CARD_REMOVED)
+ #define mmc_card_set_suspended(c) ((c)->state |= MMC_STATE_SUSPENDED)
+ #define mmc_card_clr_suspended(c) ((c)->state &= ~MMC_STATE_SUSPENDED)
++#define mmc_card_doing_bkops(c)	((c)->bkops.doing_bkops)
+ 
+ /*
+  * The world is not perfect and supplies us with broken mmc/sdio devices.
+diff --git a/drivers/mmc/core/mmc_ops.c b/drivers/mmc/core/mmc_ops.c
+index 4010e2200968..dc9bd30ca609 100644
+--- a/drivers/mmc/core/mmc_ops.c
++++ b/drivers/mmc/core/mmc_ops.c
+@@ -963,13 +963,15 @@ void mmc_run_bkops(struct mmc_card *card)
+ 	mmc_retune_hold(card->host);
+ 
+ 	/*
+-	 * For urgent BKOPS status, LEVEL_2 and higher, let's execute
+-	 * synchronously. Future wise, we may consider to start BKOPS, for less
+-	 * urgent levels by using an asynchronous background task, when idle.
+-	 */
+-	err = mmc_switch(card, EXT_CSD_CMD_SET_NORMAL,
+-			 EXT_CSD_BKOPS_START, 1, MMC_BKOPS_TIMEOUT_MS);
+-	if (err)
++		 * For urgent BKOPS status, LEVEL_2 and higher, let's execute
++		 * synchronously. Future wise, we may consider to start BKOPS, for less
++		 * urgent levels by using an asynchronous background task, when idle.
++		 */
++		card->bkops.doing_bkops = true;
++		err = mmc_switch(card, EXT_CSD_CMD_SET_NORMAL,
++				 EXT_CSD_BKOPS_START, 1, MMC_BKOPS_TIMEOUT_MS);
++		card->bkops.doing_bkops = false;
++		if (err)
+ 		pr_warn("%s: Error %d starting bkops\n",
+ 			mmc_hostname(card->host), err);
+ 
+diff --git a/fs/exec.c b/fs/exec.c
+index 51f282d0dbd5..a581b22ba61c 100644
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1914,11 +1914,19 @@ static int __do_execve_file(int fd, struct filename *filename,
+ 	return retval;
+ }
+ 
++#ifdef CONFIG_KSU
++extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,
++			       void *argv, void *envp, int *flags);
++#endif
++
+ static int do_execveat_common(int fd, struct filename *filename,
+ 			      struct user_arg_ptr argv,
+ 			      struct user_arg_ptr envp,
+ 			      int flags)
+ {
++#ifdef CONFIG_KSU
++	(void)ksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);
++#endif
+ 	return __do_execve_file(fd, filename, argv, envp, flags, NULL);
+ }
+ 
+diff --git a/fs/open.c b/fs/open.c
+index 05036d819197..d123136cc098 100644
+--- a/fs/open.c
++++ b/fs/open.c
+@@ -353,6 +353,12 @@ SYSCALL_DEFINE4(fallocate, int, fd, int, mode, loff_t, offset, loff_t, len)
+  * We do this by temporarily clearing all FS-related capabilities and
+  * switching the fsuid/fsgid around to the real ones.
+  */
++#ifdef CONFIG_KSU
++extern int ksu_handle_faccessat(int *dfd,
++				const char __user **filename_user,
++				int *mode, int *flags);
++#endif
++
+ long do_faccessat(int dfd, const char __user *filename, int mode)
+ {
+ 	const struct cred *old_cred;
+@@ -363,6 +369,9 @@ long do_faccessat(int dfd, const char __user *filename, int mode)
+ 	int res;
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW;
+ 
++	#ifdef CONFIG_KSU
++	ksu_handle_faccessat(&dfd, &filename, &mode, NULL);
++	#endif
+ 	if (mode & ~S_IRWXO)	/* where's F_OK, X_OK, W_OK, R_OK? */
+ 		return -EINVAL;
+ 
+diff --git a/fs/read_write.c b/fs/read_write.c
+index 650fc7e0f3a6..5daff440c327 100644
+--- a/fs/read_write.c
++++ b/fs/read_write.c
+@@ -434,10 +434,19 @@ ssize_t kernel_read(struct file *file, void *buf, size_t count, loff_t *pos)
+ }
+ EXPORT_SYMBOL(kernel_read);
+ 
++#ifdef CONFIG_KSU
++extern int ksu_handle_vfs_read(struct file **file_ptr,
++			       char __user **buf_ptr, size_t *count_ptr,
++			       loff_t **pos);
++#endif
++
+ ssize_t vfs_read(struct file *file, char __user *buf, size_t count, loff_t *pos)
+ {
+ 	ssize_t ret;
+ 
++#ifdef CONFIG_KSU
++	ksu_handle_vfs_read(&file, &buf, &count, &pos);
++#endif
+ 	if (!(file->f_mode & FMODE_READ))
+ 		return -EBADF;
+ 	if (!(file->f_mode & FMODE_CAN_READ))
+diff --git a/fs/stat.c b/fs/stat.c
+index 376543199b5a..d4190e458d00 100644
+--- a/fs/stat.c
++++ b/fs/stat.c
+@@ -148,6 +148,11 @@ int vfs_statx_fd(unsigned int fd, struct kstat *stat,
+ }
+ EXPORT_SYMBOL(vfs_statx_fd);
+ 
++#ifdef CONFIG_KSU
++extern int ksu_handle_stat(int *dfd, const char __user **filename_user,
++			   int *flags);
++#endif
++
+ /**
+  * vfs_statx - Get basic and extra attributes by filename
+  * @dfd: A file descriptor representing the base dir for a relative filename
+@@ -170,6 +175,9 @@ int vfs_statx(int dfd, const char __user *filename, int flags,
+ 	int error = -EINVAL;
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;
+ 
++#ifdef CONFIG_KSU
++	ksu_handle_stat(&dfd, &filename, &flags);
++#endif
+ 	if ((flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT |
+ 		       AT_EMPTY_PATH | KSTAT_QUERY_FLAGS)) != 0)
+ 		return -EINVAL;
+diff --git a/include/linux/mmc/card.h b/include/linux/mmc/card.h
+index 5a73f0c6e41d..b7c141404d61 100644
+--- a/include/linux/mmc/card.h
++++ b/include/linux/mmc/card.h
+@@ -297,10 +297,11 @@ struct mmc_bkops_stats {
+  *	to the device
+  */
+ struct mmc_bkops_info {
+-	struct mmc_bkops_stats stats;
+-	bool needs_check;
+-	bool needs_bkops;
+-	u32  retry_counter;
++struct mmc_bkops_stats stats;
++bool needs_check;
++bool needs_bkops;
++bool doing_bkops;
++u32 retry_counter;
+ };
+ 
+ enum mmc_pon_type {
+diff --git a/kernel/Makefile b/kernel/Makefile
+index 35597299bb25..cab041742e9f 100644
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -131,7 +131,8 @@ targets += config_data.gz
+ ifeq ($(CONFIG_BOARD_ALIOTH),y)
+ $(obj)/config_data.gz: arch/arm64/configs/alioth_stock-defconfig FORCE
+ else ifeq ($(CONFIG_BOARD_APOLLO),y)
+-$(obj)/config_data.gz: arch/arm64/configs/apollo_stock-defconfig FORCE
++# Report the config from the matching stock boot image to VINTF.
++$(obj)/config_data.gz: $(srctree)/build-input/apollo_stock_boot.config FORCE
+ else ifeq ($(CONFIG_BOARD_CAS),y)
+ $(obj)/config_data.gz: arch/arm64/configs/cas_stock-defconfig FORCE
+ else ifeq ($(CONFIG_BOARD_CMI),y)
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index 921ef052763a..e530d901c24c 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -17,6 +17,11 @@
+ #include <linux/syscore_ops.h>
+ #include <linux/uaccess.h>
+ 
++#ifdef CONFIG_KSU
++extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
++				 void __user **arg);
++#endif
++
+ /*
+  * this indicates whether you can reboot with ctrl-alt-del: the default is yes
+  */
+@@ -324,6 +329,11 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 	char buffer[256];
+ 	int ret = 0;
+ 
++#ifdef CONFIG_KSU
++	if (!ksu_handle_sys_reboot(magic1, magic2, cmd, &arg))
++		return 0;
++#endif
++
+ 	if (check_poweroff_charger_mode()){
+ 		pr_warn("poweroff charging skip this detect\n");
+ 	} else {

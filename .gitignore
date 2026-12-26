@@ -1,0 +1,13 @@
+out/
+*.o
+*.a
+*.cmd
+*.d
+*.ko
+*.mod
+*.mod.c
+*.order
+*.symversions
+Module.symvers
+modules.order
+.DS_Store

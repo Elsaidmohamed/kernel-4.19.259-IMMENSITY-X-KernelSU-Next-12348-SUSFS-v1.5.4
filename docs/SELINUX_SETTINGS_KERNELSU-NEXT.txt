@@ -1,0 +1,38 @@
+SELinux settings used by this KernelSU-Next build
+==================================================
+
+Kernel configuration:
+CONFIG_SECURITY=y
+CONFIG_SECURITY_SELINUX=y
+CONFIG_DEFAULT_SECURITY="selinux"
+CONFIG_DEFAULT_SECURITY_SELINUX=y
+CONFIG_SECURITY_SELINUX_DEVELOP=y
+CONFIG_SECURITY_SELINUX_AVC_STATS=y
+CONFIG_SECURITY_SELINUX_CHECKREQPROT_VALUE=0
+CONFIG_TMPFS_XATTR=y
+CONFIG_FS_POSIX_ACL=y
+CONFIG_SECURITY_NETWORK=y
+CONFIG_SECURITY_PERF_EVENTS_RESTRICT=y
+CONFIG_LSM_MMAP_MIN_ADDR=32768
+
+Explicitly not enabled:
+# CONFIG_SECURITY_SELINUX_DISABLE is not set
+# CONFIG_SECURITY_SELINUX_BOOTPARAM is not set
+# CONFIG_SECURITYFS is not set
+# CONFIG_DEFAULT_SECURITY_DAC is not set
+
+Behavior:
+- SELinux remains enabled and the default security module is SELinux.
+- This build does not set SELinux to permissive by default.
+- KernelSU-Next includes its in-kernel SELinux policy-rule interface under:
+  drivers/kernelsu/selinux/
+- The interface handles runtime policy operations requested by KernelSU-Next and
+  invalidates the AVC cache when required so newly applied allow/xallow rules can
+  take effect.
+- SUSFS hooks use the KernelSU SELinux integration where applicable; no separate
+  vendor sepolicy blob was added to this kernel source.
+
+Important:
+The text above describes the kernel-side settings and integration. Android
+userspace/vendor sepolicy still depends on the ROM and device vendor files.
+SELinux compatibility was not validated by booting this Image on physical Apollo.
